@@ -116,5 +116,6 @@ Or from the CLI:
 ```bash
 elmo netlist circuit.elmo
 elmo bom circuit.elmo --csv
+elmo pinout circuit.elmo --csv   # connector pin / colour / signal table
 elmo check circuit.elmo
 ```

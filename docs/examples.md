@@ -80,3 +80,43 @@ signal VCC = U1.VCC U1.AVCC R1.1 routable
 gnd GND = U1.GND R1.2 routable
 signal TP1 = U1.GP0
 ```
+
+## Connector pinouts
+
+A pinout is a diagram type of its own: no parts or nets needed. Cavities are
+filled with the wire colour; `a/b` is a striped wire.
+
+```elmo
+title "Connector pinouts"
+
+pinout J1 "Debug header" layout=header-2x5 {
+  1:VCC   color=red
+  2:SWDIO color=white/blue "twisted pair"
+  3:GND   color=black
+  4:SWCLK color=yellow
+  9:NRST  color=green "active low"
+}
+
+pinout J2 "RS-232 DTE" layout=dsub-9 gender=male {
+  1:DCD color=brown
+  2:RXD color=red
+  3:TXD color=orange
+  5:GND color=black
+}
+
+pinout J3 "Sensor M12" layout=m12-5 {
+  1:24V    color=brown
+  3:0V     color=blue
+  4:SIG_A  color=black
+  5:SHIELD color=green/yellow
+}
+```
+
+## Wire colours on a schematic
+
+```elmo
+part J1 connector "UART" { 1:GND 2:VCC 3:TX 4:RX }
+part U1 ic "MCU" { left 1:RX 2:TX  right 4:VCC 5:GND }
+wire J1.TX -- U1.RX color=white/blue
+wire J1.RX -- U1.TX color=#ff8800
+```

@@ -67,6 +67,33 @@ export interface Def {
   col?: number;
 }
 
+/** One pin entry in a `pinout` block: `1:GND color=black "note"`. */
+export interface PinoutPin {
+  /** Position id: a number for preset layouts, any id for `custom` rows. */
+  id: string;
+  signal?: string;
+  /** Raw colour spec (`red`, `RD`, `#f80`, `white/blue`); validated at render. */
+  color?: string;
+  note?: string;
+  line?: number;
+  col?: number;
+}
+
+/** A connector pinout diagram (`pinout <ref> [title] layout=… { 1:SIG … }`). */
+export interface Pinout {
+  ref: string;
+  title?: string;
+  /** Preset name (`header-2x5`, `dsub-9`, `m12-8`, …) or `custom`. */
+  layout: string;
+  /** Remaining `key=value` options (rows, cols, numbering, start, mirror, shape, …). */
+  attrs: Record<string, string>;
+  /** Only for `layout=custom`: rows of position ids (`_` = gap), top to bottom. */
+  rows?: string[][];
+  pins: PinoutPin[];
+  line?: number;
+  col?: number;
+}
+
 export interface ImportDecl {
   spec: string; // the quoted path, e.g. "amp.elmo"
   ns: string; // namespace alias from `as foo`, or "" for the default namespace
@@ -83,6 +110,7 @@ export interface Schematic {
   hints: Hint[];
   imports?: ImportDecl[];
   defs?: Def[];
+  pinouts?: Pinout[];
 }
 
 /** Loads an imported file. Returns its canonical path (for cycle detection) and

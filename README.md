@@ -33,7 +33,7 @@ The full language is specified in [`docs/language-spec.md`](docs/language-spec.m
 | [`@emdzej/elmo-markdown-it`](packages/elmo-markdown-it) | markdown-it plugin (two-phase `renderElmo`) that turns ` ```elmo ` fences into inline SVG. |
 | [`@emdzej/elmo-remark`](packages/elmo-remark) | remark/unified plugin (async) for the MDX/Docusaurus/Astro ecosystem. |
 | [`@emdzej/elmo-browser`](packages/elmo-browser) | Client-side bundle — drop `elmo.min.js` on a page to render `elmo` blocks (Mermaid-style). |
-| [`@emdzej/elmo-cli`](packages/elmo-cli) | `elmo` command — render, check, and export netlist/BOM from `.elmo` files. |
+| [`@emdzej/elmo-cli`](packages/elmo-cli) | `elmo` command — render, check, and export netlist/BOM/pinout tables from `.elmo` files. |
 
 ## Usage
 
@@ -148,7 +148,8 @@ If you find this project useful, consider [buying me a coffee](https://buymeacof
   auto-rotation, and `place`/`near`/`group` hints.
 - **Imports** — split designs across files with namespaces; rails stay global.
 - **Theming** — `theme dark|light|mono`, else responsive to the viewer.
-- **Exports** — netlist and BOM from the same source, using pass-through metadata.
+- **Connector pinouts** — `pinout` diagrams (header, D-sub, circular, custom) with wire colours; `color=` also tints schematic wires.
+- **Exports** — netlist, BOM and pinout tables from the same source, using pass-through metadata.
 - **Everywhere** — markdown-it & remark plugins, a browser bundle, and a CLI.
 
 Post-v1: buses/vectors and hierarchical sub-sheets.

@@ -5,6 +5,8 @@
 import type { Diagnostic, Schematic } from "./types.js";
 import { connectedPinIds, keptDespiteHidden, matchPins } from "./pins.js";
 import { KINDS, resolveKind } from "./kinds.js";
+import { parseColor } from "./color.js";
+import { validatePinouts } from "./pinout.js";
 
 const at = (x: { line?: number; col?: number }): { line: number; col: number } => ({ line: x.line ?? 0, col: x.col ?? 0 });
 
@@ -32,6 +34,10 @@ export function validate(schematic: Schematic): Diagnostic[] {
           ...at(net),
         });
       }
+    }
+
+    if (net.attrs.color && !parseColor(net.attrs.color)) {
+      diags.push({ severity: "warning", message: `${label}: unknown colour '${net.attrs.color}' (ignored)`, ...at(net) });
     }
 
     if (!net.synthetic && net.members.length < 2) {
@@ -66,6 +72,7 @@ export function validate(schematic: Schematic): Diagnostic[] {
     }
   }
 
+  diags.push(...validatePinouts(schematic));
   return diags;
 }
 

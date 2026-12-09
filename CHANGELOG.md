@@ -8,6 +8,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Connector pinout diagrams** — new `pinout` statement: numbered cavities
+  filled with wire colours beside a pin/colour/signal/note table. Layouts:
+  `header-CxR`, `grid`, `dsub-9/15/25/37`, `dt-N`, `microfit-CxR`, `rj45`,
+  `usb-a`, `m8-*`/`m12-*`, `circular-N`, and `custom` rows. A pinout whose ref
+  matches a `part` fills signal names and wire colours from it. See spec §8.1.
+- `elmo pinout <file> [--csv]` and `pinoutTable`/`pinoutToCsv` export the pin/colour/signal table.
+- **Wire colour** — `color=` on `net`/`wire` (names, IEC codes, hex, `a/b`
+  stripes) tints routed wires and adds a swatch to net labels. See spec §5.8.
+- `key=#rrggbb` is now a hex value rather than the start of a comment.
+- `wire` accepts trailing `key=value` attributes.
 - **`signal` net symbol** — a labelled hollow circle, a lightweight named
   node/test point you can wire to without a connector.
 - **`routable` flag** on `power`/`gnd`/`signal` nets — draws one symbol and

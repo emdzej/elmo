@@ -5,7 +5,7 @@
 // (in `left-of`, `header-1x4`, `--`, `->`, `V-`) is a nightmare for regex lexers
 // but a non-issue here because operators are always whitespace-delimited.
 
-import type { Def, Diagnostic, Hint, NetKind, NetMember, Net, ParseOptions, Pin, Schematic, Side } from "./types.js";
+import type { Def, Diagnostic, Hint, NetKind, NetMember, Net, ParseOptions, Pin, Pinout, PinoutPin, Schematic, Side } from "./types.js";
 import { KINDS, resolveKind } from "./kinds.js";
 
 interface Token {
@@ -19,6 +19,7 @@ const STATEMENT_KEYWORDS = new Set([
   "import",
   "def",
   "part",
+  "pinout",
   "net",
   "signal",
   "power",
@@ -71,7 +72,8 @@ export function tokenize(src: string): { tokens: Token[]; diagnostics: Diagnosti
         i++;
         continue;
       }
-      if (ch === "#") break; // comment to end of line
+      // comment to end of line — but `key=#rrggbb` is a hex colour value, not a comment
+      if (ch === "#" && !cur.endsWith("=")) break;
       if (ch === '"') {
         flush();
         inQuote = true;
@@ -138,6 +140,7 @@ export function parse(src: string, opts?: ParseOptions): { schematic: Schematic;
     hints: [],
     imports: [],
     defs: [],
+    pinouts: [],
   };
   let wireCounter = 0;
 
@@ -161,6 +164,9 @@ export function parse(src: string, opts?: ParseOptions): { schematic: Schematic;
         break;
       case "part":
         parsePart(ts, schematic, err);
+        break;
+      case "pinout":
+        parsePinout(ts, schematic, err);
         break;
       case "net":
       case "signal":
@@ -322,6 +328,7 @@ function applyImports(
   cache: Map<string, Schematic>,
 ): Schematic {
   const layers: Layer[] = [];
+  const pinouts: Pinout[] = [];
   for (const imp of schematic.imports ?? []) {
     const r = opts.resolve!(imp.spec, opts.path);
     if (!r) {
@@ -348,7 +355,9 @@ function applyImports(
       subSchema = sub.schematic;
     }
     layers.push(namespacePrefix(subSchema, imp.ns));
+    for (const po of subSchema.pinouts ?? []) pinouts.push(imp.ns ? { ...po, ref: `${imp.ns}.${po.ref}` } : po);
   }
+  pinouts.push(...(schematic.pinouts ?? []));
   layers.push({ components: schematic.components, nets: schematic.nets, hints: schematic.hints, defs: schematic.defs ?? [] });
   const merged = mergeLayers(layers, diagnostics);
   const result: Schematic = {
@@ -357,6 +366,7 @@ function applyImports(
     settings: schematic.settings,
     imports: [],
     ...merged,
+    pinouts,
   };
   resolveMemberRefs(result);
   return result;
@@ -538,8 +548,14 @@ function parseWire(ts: TokenStream, schematic: Schematic, err: Err, n: number): 
   const ma = parseRef(a);
   const mb = parseRef(b);
   if (!ma || !mb) return;
+  // optional trailing attrs, e.g. `color=red`
+  const attrs: Record<string, string> = {};
+  while (ts.peek() && !ts.atStatementBoundary() && ts.peek()!.v.includes("=")) {
+    const [k, v] = splitFirst(ts.next()!.v, "=");
+    attrs[k] = v ?? "";
+  }
   // `--` and `->` are equivalent: the edge already carries an a→b direction.
-  schematic.nets.push({ name: `_w${n}`, kind: "net", attrs: {}, members: [ma, mb], synthetic: true, line: a.line, col: a.col });
+  schematic.nets.push({ name: `_w${n}`, kind: "net", attrs, members: [ma, mb], synthetic: true, line: a.line, col: a.col });
 }
 
 function parseHint(keyword: string, ts: TokenStream, schematic: Schematic, err: Err): void {
@@ -603,4 +619,64 @@ function parseSet(ts: TokenStream, schematic: Schematic, warn: Err): void {
       warn(`set: ignored '${t.v}' (expected key=value)`, t);
     }
   }
+}
+
+/** `pinout <ref> ["title"] [key=value…] { entries }` — a connector pinout diagram.
+ * Entries: `<id>:<signal> [color=…] ["note"]` (signal optional: `<id>:` or `<id>`),
+ * plus, for `layout=custom`, `row <id|_>…` lines (a row ends at the end of its line). */
+function parsePinout(ts: TokenStream, schematic: Schematic, err: Err): void {
+  const refTok = ts.next();
+  if (!refTok || refTok.quoted) return err("pinout: expected a name", refTok);
+  const po: Pinout = { ref: refTok.v, layout: "", attrs: {}, pins: [], line: refTok.line, col: refTok.col };
+
+  while (ts.peek() && ts.peek()!.v !== "{" && !ts.atStatementBoundary()) {
+    const t = ts.next()!;
+    if (t.quoted) {
+      po.title ??= t.v;
+    } else if (t.v.includes("=")) {
+      const [k, v] = splitFirst(t.v, "=");
+      const val = v === "" && ts.peek()?.quoted ? ts.next()!.v : (v ?? "");
+      if (k === "layout") po.layout = val;
+      else po.attrs[k] = val;
+    } else if (!po.layout) {
+      po.layout = t.v; // bare preset name: `pinout J1 dsub-9 { … }`
+    } else {
+      err(`pinout ${po.ref}: unexpected token '${t.v}'`, t);
+    }
+  }
+  if (!po.layout) err(`pinout ${po.ref}: missing layout (e.g. layout=header-2x5, dsub-9, custom)`, refTok);
+
+  if (ts.peek()?.v === "{") {
+    ts.next();
+    let last: PinoutPin | undefined;
+    while (ts.peek() && ts.peek()!.v !== "}") {
+      const t = ts.next()!;
+      if (!t.quoted && t.v === "row") {
+        const row: string[] = [];
+        while (ts.peek() && ts.peek()!.line === t.line && ts.peek()!.v !== "}") row.push(ts.next()!.v);
+        (po.rows ??= []).push(row);
+        last = undefined;
+        continue;
+      }
+      if (t.quoted) {
+        if (last) last.note = t.v;
+        else err("pinout: a quoted note must follow a pin entry", t);
+        continue;
+      }
+      if (t.v.includes("=") && !t.v.includes(":")) {
+        const [k, v] = splitFirst(t.v, "=");
+        const val = v === "" && ts.peek()?.quoted ? ts.next()!.v : (v ?? "");
+        if (!last) err(`pinout ${po.ref}: '${t.v}' must follow a pin entry`, t);
+        else if (k === "color") last.color = val;
+        else err(`pinout ${po.ref}: unknown pin attribute '${k}'`, t);
+        continue;
+      }
+      const [id, signal] = splitFirst(t.v, ":");
+      last = { id, signal: signal || undefined, line: t.line, col: t.col };
+      po.pins.push(last);
+    }
+    if (ts.peek()?.v === "}") ts.next();
+    else err(`pinout ${po.ref}: missing '}'`, refTok);
+  }
+  schematic.pinouts!.push(po);
 }

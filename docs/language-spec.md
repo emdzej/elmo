@@ -292,6 +292,24 @@ gnd    GND = U1.GND C1.2 C2.2   routable   # one ground symbol, wired to all thr
 signal VCC = U1.VCC U1.AVCC R1.1 routable   # one VCC circle, wired out
 ```
 
+### 5.8 Wire colour
+
+`net` and `wire` statements accept `color=…`. A routed wire is drawn as an
+insulated conductor (dark outline, coloured core); a net rendered as labels gets a
+colour swatch in each tag. `power`/`gnd`/`signal` symbols are not tinted.
+
+```elmo-src
+wire J1.TX -- U1.RX color=white/blue     # base/stripe
+wire J1.RX -- U1.TX color=#ff8800        # hex (#rgb or #rrggbb)
+net  AUX = U1.AUX R1.1 color=green/yellow as=wire
+```
+
+A colour is a name (`black brown red orange yellow green blue violet grey white
+pink turquoise`), an IEC 60757 code (`BK BN RD OG YE GN BU VT GY WH PK TQ`,
+case-insensitive), or hex, optionally `base/stripe`. An unknown colour is a
+warning and is ignored. When nets merge through a shared pin the later colour wins.
+Only validated colours ever reach the SVG.
+
 ## 6. Layout hints (all optional)
 
 The layout is automatic (elkjs); hints nudge it. Zero hints must still produce a valid render.
@@ -338,6 +356,7 @@ A few attribute keys are read by the pipeline rather than passed through:
 | `pol=yes` | On a `cap`, selects the polarized capacitor symbol. |
 | `sym=...` | On a `gnd` net, selects an alternate ground symbol (e.g. `sym=analog`). |
 | `as=wire\|label` | On a `net`, forces routed wire or net labels regardless of fan-out (§5.1). |
+| `color=…` | On a `net`/`wire`, draws the wire in a colour (§5.8); on a pinout entry, fills the cavity (§8.1). |
 | `routable` | On a `power`/`gnd`/`signal` net, draws one symbol wired to all members instead of one per pin (§5.7). |
 
 `show`/`hide` affect the **drawing only** — hidden pins stay in the IR, so the
@@ -440,6 +459,55 @@ Pins listed as `a/b` mean primary name with accepted aliases.
 
 All three support `routable` (§5.7). User-registered custom symbols are post-v1.
 
+### 8.1 Connector pinouts
+
+A `pinout` statement draws a connector face (numbered cavities filled with the
+wire colour) beside a table of pin, colour, signal and note. It needs no parts or
+nets: a document of only `pinout` statements renders as a pinout sheet; otherwise
+pinouts are drawn below the schematic.
+
+```elmo-src
+pinout J1 "Debug header" layout=header-2x5 {
+  1:VCC   color=red
+  2:SWDIO color=white/blue "twisted pair"
+  9:NRST  color=green
+}
+```
+
+Syntax: `pinout <ref> ["title"] layout=<layout> [options] { entries }`. An entry is
+`<position>:<signal> [color=…] ["note"]` (signal optional). Positions with no entry
+are drawn as dashed empty cavities. Several pinouts stack vertically.
+
+| `layout=` | Cavities |
+| --- | --- |
+| `header-CxR`, `microfit-CxR` | C columns × R rows. Numbered across each row by default |
+| `grid` | Same, from `cols=` and `rows=` |
+| `dsub-9\|15\|25\|37` (`de9`, `da15`, `db25`, `dc37`) | Two staggered rows (5+4, 8+7, 13+12, 19+18), trapezoid shell, pin 1 top-left on the male face |
+| `dt-2\|3\|4\|6\|8\|12` | Deutsch DT housings (rounded) |
+| `rj45`, `usb-a`, `usb-micro-b` | A single row of 8, 4 or 5 |
+| `m8-3\|4\|8`, `m12-4\|5\|8\|12` | Circular: ring pins clockwise from the keyway at the top, last pin in the centre when the connector has one |
+| `circular-N` | N ring pins; add `center=yes` for an extra centre pin |
+| `custom` | `row` lines of position ids (`_` = gap); rows are centred |
+
+Presets approximate real pin positions for reference; check the manufacturer's
+drawing before building a harness.
+
+| Option | Values |
+| --- | --- |
+| `numbering` | `row` (default) or `column`: the direction numbers run in a grid |
+| `start` | `tl` (default), `tr`, `bl`, `br`: where pin 1 is |
+| `mirror=yes` | Flip horizontally. `gender=female` mirrors (and labels) the face |
+| `shape` | `rect`, `round`, `trapezoid`, `circle`, `none` |
+| `bind=no` | Do not fill from a matching `part` (below) |
+
+**Binding.** If a `part` has the same ref as the pinout, missing signal names come
+from the part's pin names, and wire colours come from `color=` on nets touching
+those pins. Write the connector once; the pinout and the schematic stay in sync.
+An entry that you write explicitly always wins.
+
+Limits: at most 256 cavities per pinout. Unknown layouts are errors; unknown
+positions, duplicate positions and unknown colours are warnings.
+
 ## 9. Complete example
 
 ```elmo
@@ -471,7 +539,7 @@ near  C2 U1.VCC
 
 ```text
 document      = { statement } ;
-statement     = import | def | component | net | hint | directive | comment ;
+statement     = import | def | component | pinout | net | hint | directive | comment ;
 
 import        = "import" string [ "as" ident ] NL ;
 def           = "def" ref kind [ label ] { attr } [ pinblock ] NL ;
@@ -484,8 +552,13 @@ pinline       = [ side ] pinentry { pinentry } NL ;
 side          = "left" | "right" | "top" | "bottom" ;
 pinentry      = [ pinnum ":" ] pinname | pinnum ;
 
+pinout        = "pinout" ref [ string ] { attr } "{" { pinoutline } "}" NL ;
+pinoutline    = "row" { posid | "_" } NL
+              | posid [ ":" [ signal ] ] [ "color=" colorspec ] [ string ] ;
+colorspec     = color [ "/" color ] ;   (* name | IEC code | #rgb | #rrggbb *)
+
 net           = ( "net" | "signal" | "power" | "gnd" ) netname { attr | "routable" } "=" pinref { pinref } NL
-              | "wire" pinref ( "--" | "->" ) pinref NL ;
+              | "wire" pinref ( "--" | "->" ) pinref { attr } NL ;
 pinref        = ref "." ( pinnum | pinname ) ;
 
 hint          = "place" ref reldir ref NL
@@ -524,6 +597,7 @@ All settled for v0.1-final.
 - Net with a single member (likely a typo'd name that failed to merge).
 - Pin referenced by a name that matches multiple pins (ambiguous — use a number).
 - Component declared but no pin referenced by any net (dangling part).
+- Unknown `color=` value on a net, wire or pinout entry (ignored); pinout position not in the layout, or assigned twice.
 
 ### Deferred to post-v1
 

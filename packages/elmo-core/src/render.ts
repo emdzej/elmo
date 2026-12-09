@@ -12,6 +12,8 @@ import { netMode, labelThreshold, isRouted, isRoutable } from "./nets.js";
 import { normalizeNets } from "./normalize.js";
 import { KINDS } from "./kinds.js";
 import { SYMBOLS } from "./symbols.js";
+import { parseColor, type WireColor } from "./color.js";
+import { bindPinouts, renderPinouts, stripePath, PINOUT_STYLE } from "./pinout.js";
 import { escapeHtml, safeHref, round2 as n, add, scale, perp, CHAR, type Vec } from "./util.js";
 
 export interface RenderOptions {
@@ -146,10 +148,17 @@ function renderSignal(pp: Anchor, name: string): string {
   ].join("");
 }
 
-function renderNetLabel(pp: PlacedPin, name: string): string {
+function labelSwatch(col: WireColor, cx: number, cy: number): string {
+  const out = [`<circle class="elmo-swatch" cx="${n(cx)}" cy="${n(cy)}" r="4.5" style="fill:${col.base}"/>`];
+  if (col.stripe) out.push(`<path d="${stripePath(cx, cy, 4.5)}" style="fill:${col.stripe}"/>`);
+  return out.join("");
+}
+
+function renderNetLabel(pp: PlacedPin, name: string, col: WireColor | null): string {
   const d = pp.dir;
   const q = add(pp.stub, scale(d, 6));
-  const w = name.length * 6.5 + 12;
+  const sw = col ? 12 : 0; // room for the wire-colour swatch
+  const w = name.length * 6.5 + 12 + sw;
   const h = 15;
   // tag anchored so it grows outward from the pin
   const anchor = anchorFor(d);
@@ -160,29 +169,41 @@ function renderNetLabel(pp: PlacedPin, name: string): string {
   return [
     line(pp.stub, q, "elmo-net"),
     `<rect class="elmo-taglabel" x="${n(boxX)}" y="${n(boxY)}" width="${n(w)}" height="${n(h)}" rx="7"/>`,
-    text(name, { x: boxX + w / 2, y: q.y }, "elmo-nettext", "middle"),
+    col ? labelSwatch(col, boxX + 9, q.y) : "",
+    text(name, { x: boxX + sw + (w - sw) / 2, y: q.y }, "elmo-nettext", "middle"),
   ].join("");
 }
 
-function renderRoute(poly: Vec[]): string {
-  const pts = poly.map((p) => `${n(p.x)},${n(p.y)}`).join(" ");
-  return `<polyline class="elmo-wire" fill="none" points="${pts}"/>`;
+/** A polyline wire; with a colour it is drawn as an insulated conductor (dark
+ * outline, colour core, optional dashed stripe). Only validated hex is emitted. */
+function wirePolyline(pts: string, col: WireColor | null): string {
+  if (!col) return `<polyline class="elmo-wire" fill="none" points="${pts}"/>`;
+  return [
+    `<polyline class="elmo-wirecol-out" points="${pts}"/>`,
+    `<polyline class="elmo-wirecol" style="stroke:${col.base}" points="${pts}"/>`,
+    col.stripe ? `<polyline class="elmo-wirecol elmo-wirestripe" style="stroke:${col.stripe}" points="${pts}"/>` : "",
+  ].join("");
+}
+
+function renderRoute(poly: Vec[], col: WireColor | null): string {
+  return wirePolyline(poly.map((p) => `${n(p.x)},${n(p.y)}`).join(" "), col);
 }
 
 /** Fallback L-route between two pins when ELK produced no route (e.g. same node). */
-function fallbackWire(a: PlacedPin, b: PlacedPin): string {
+function fallbackWire(a: PlacedPin, b: PlacedPin, col: WireColor | null): string {
   const pts = [a.stub, { x: b.stub.x, y: a.stub.y }, b.stub].map((p) => `${n(p.x)},${n(p.y)}`).join(" ");
-  return `<polyline class="elmo-wire" fill="none" points="${pts}"/>`;
+  return wirePolyline(pts, col);
 }
 
 /** Routed wire segments for a wire-mode net (drawn first, under components). */
 function renderWireNet(net: Net, lyt: Layout, routes: Map<Net, Vec[][]>): string {
+  const col = parseColor(net.attrs.color);
   const rs = routes.get(net);
-  if (rs && rs.length) return rs.map(renderRoute).join("");
+  if (rs && rs.length) return rs.map((r) => renderRoute(r, col)).join("");
   const pins = net.members
     .map((m) => resolvePin(lyt, m.ref, m.pin))
     .filter((p): p is PlacedPin => p !== undefined);
-  return pins.length >= 2 ? fallbackWire(pins[0]!, pins[1]!) : "";
+  return pins.length >= 2 ? fallbackWire(pins[0]!, pins[1]!, col) : "";
 }
 
 /** Net symbols (power/gnd/signal) and labels, drawn after components. A routable
@@ -198,7 +219,7 @@ function renderNetDecoration(
   const pins = net.members
     .map((m) => resolvePin(lyt, m.ref, m.pin))
     .filter((p): p is PlacedPin => p !== undefined);
-  if (mode === "label") return pins.map((p) => renderNetLabel(p, net.name)).join("");
+  if (mode === "label") return pins.map((p) => renderNetLabel(p, net.name, parseColor(net.attrs.color))).join("");
 
   const drawAt = (a: Anchor): string =>
     mode === "power"
@@ -266,6 +287,10 @@ const STYLE = `
 .elmo .elmo-group{fill:none;stroke:var(--elmo-muted);stroke-width:1;stroke-dasharray:5 4;}
 .elmo .elmo-grouplabel{fill:var(--elmo-muted);font:600 11px ui-sans-serif,system-ui,sans-serif;}
 .elmo a text{fill:var(--elmo-accent);text-decoration:underline;cursor:pointer;}
+.elmo .elmo-wirecol-out{stroke:var(--elmo-fg);stroke-width:4.6;fill:none;stroke-linejoin:round;stroke-linecap:round;}
+.elmo .elmo-wirecol{stroke-width:2.6;fill:none;stroke-linejoin:round;stroke-linecap:butt;}
+.elmo .elmo-wirestripe{stroke-dasharray:5 5;}
+${PINOUT_STYLE}
 .elmo text{paint-order:stroke;stroke:var(--elmo-bg);stroke-width:3px;stroke-linejoin:round;}
 `.trim();
 
@@ -274,20 +299,28 @@ const PAD = 56; // outer margin, leaves room for overhanging labels/power/gnd gl
 export async function renderSchematic(input: Schematic, opts: RenderOptions = {}): Promise<string> {
   const schematic = normalizeNets(input); // merge shared-pin nets before layout
   const T = labelThreshold(schematic.settings, opts.labelThreshold);
-  const { layout: lyt, routes, junctions, groups, symbolAnchors } = await layoutSchematic(schematic, { labelThreshold: T });
+  const pinouts = renderPinouts(bindPinouts(input));
+  // a document with only pinouts skips schematic layout entirely
+  const hasCircuit = schematic.components.length > 0 || schematic.nets.length > 0 || pinouts.height === 0;
+  const { layout: lyt, routes, junctions, groups, symbolAnchors } = hasCircuit
+    ? await layoutSchematic(schematic, { labelThreshold: T })
+    : { layout: { components: [], width: 0, height: 0 } as unknown as Layout, routes: new Map<Net, Vec[][]>(), junctions: [] as Vec[], groups: [], symbolAnchors: new Map() };
   const base = opts.className ?? "elmo";
   // `theme dark|light|mono` forces palette regardless of viewer preference
   const theme = opts.theme ?? schematic.theme;
   const cls = theme && ["light", "dark", "mono"].includes(theme) ? `${base} elmo-theme-${theme}` : base;
   const titleH = schematic.title ? 30 : 0;
-  const width = Math.max(lyt.width + PAD * 2, 120);
-  const height = lyt.height + PAD * 2 + titleH;
+  const circuitH = hasCircuit ? lyt.height : -PAD; // pinout-only: no empty schematic area
+  const topPad = hasCircuit ? PAD : 16;
+  const gapH = hasCircuit && pinouts.height ? 48 : 0;
+  const width = Math.max(lyt.width + PAD * 2, pinouts.width + PAD * 2, 120);
+  const height = hasCircuit ? circuitH + PAD * 2 + titleH + gapH + pinouts.height : titleH + topPad + PAD + pinouts.height;
 
   const body: string[] = [];
   if (schematic.title) {
     body.push(text(schematic.title, { x: PAD, y: 20 }, "elmo-title", "start"));
   }
-  body.push(`<g transform="translate(${n(PAD)} ${n(titleH + PAD)})">`);
+  body.push(`<g transform="translate(${n(PAD)} ${n(titleH + topPad)})">`);
   // z-order: group boxes (background), wires, components (opaque bodies hide
   // crossings), power/gnd/label decorations, junction dots on top.
   for (const g of groups) {
@@ -299,6 +332,7 @@ export async function renderSchematic(input: Schematic, opts: RenderOptions = {}
   for (const pc of lyt.components) body.push(renderComponent(pc));
   for (const net of schematic.nets) body.push(renderNetDecoration(net, lyt, symbolAnchors, T));
   body.push(renderJunctions(junctions, routes));
+  if (pinouts.height) body.push(`<g transform="translate(0 ${n(hasCircuit ? lyt.height + gapH : 0)})">${pinouts.svg}</g>`);
   body.push(`</g>`);
 
   return [

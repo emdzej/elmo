@@ -33,6 +33,17 @@ describe("elmo CLI", () => {
     expect(run(["--version"]).stdout.trim()).toBe(pkgVersion);
   });
 
+  it("emits a pinout table as CSV", () => {
+    if (!existsSync(cli)) return;
+    const dir = mkdtempSync(join(tmpdir(), "elmo-cli-"));
+    const f = join(dir, "p.elmo");
+    writeFileSync(f, 'pinout J1 layout=header-1x3 {\n 3:GND color=BK "chassis, shield"\n 1:VCC color=red\n}\n');
+    const out = run(["pinout", f, "--csv"]).stdout.trim().split("\n");
+    expect(out[0]).toBe("Ref,Pin,Signal,Colour,Note");
+    expect(out[1]).toBe("J1,1,VCC,red,"); // layout order, not source order
+    expect(out[2]).toBe('J1,3,GND,black,"chassis, shield"');
+  });
+
   it("emits a netlist", () => {
     if (!existsSync(cli)) return;
     expect(run(["netlist", file]).stdout).toContain("U1.2");

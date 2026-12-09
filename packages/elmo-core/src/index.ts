@@ -9,6 +9,8 @@ export { netMode, labelThreshold, DEFAULT_LABEL_THRESHOLD, type NetMode } from "
 export { renderSchematic, type RenderOptions } from "./render.js";
 export { KINDS, isKnownKind, resolveKind } from "./kinds.js";
 export { normalizeNets } from "./normalize.js";
+export { parseColor, contrastText, type WireColor } from "./color.js";
+export { PINOUT_LAYOUTS, bindPinouts, buildGeometry, renderPinouts } from "./pinout.js";
 export { mapResolver } from "./resolvers.js";
 export { escapeHtml, safeHref } from "./util.js";
 export { matchPin, matchPins, pinMatches } from "./pins.js";
@@ -17,6 +19,9 @@ export {
   netlistToText,
   bom,
   bomToCsv,
+  pinoutTable,
+  pinoutToCsv,
+  type PinoutRow,
   type NetlistNet,
   type NetConnection,
   type BomRow,

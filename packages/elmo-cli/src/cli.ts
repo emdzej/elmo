@@ -15,6 +15,8 @@ import {
   netlistToText,
   bom,
   bomToCsv,
+  pinoutTable,
+  pinoutToCsv,
   type Diagnostic,
   type ImportResolver,
 } from "@emdzej/elmo-core";
@@ -136,6 +138,27 @@ program
         const val = r.value ? ` ${chalk.cyan(r.value)}` : "";
         const fp = r.footprint ? chalk.dim(` [${r.footprint}]`) : "";
         process.stdout.write(`${chalk.bold(String(r.qty).padStart(2))}  ${r.refs.join(", ")}  ${r.kind}${val}${fp}\n`);
+      }
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+program
+  .command("pinout <file>")
+  .description("print connector pinouts as a pin/colour/signal table")
+  .option("--csv", "emit CSV")
+  .action((file: string, opts: { csv?: boolean }) => {
+    try {
+      const rows = pinoutTable(parse(read(file), { resolve: fsResolver, path: abs(file) }).schematic);
+      if (opts.csv) {
+        process.stdout.write(pinoutToCsv(rows) + "\n");
+        return;
+      }
+      for (const r of rows) {
+        const colour = r.colour ? chalk.cyan(r.colour.padEnd(14)) : " ".repeat(14);
+        const note = r.note ? chalk.dim(`  ${r.note}`) : "";
+        process.stdout.write(`${chalk.bold(r.ref.padEnd(6))}${r.pin.padStart(3)}  ${colour}${r.signal}${note}\n`);
       }
     } catch (err) {
       fail(err);

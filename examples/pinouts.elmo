@@ -1,0 +1,43 @@
+title "Connector pinouts"
+
+# Generic 2x5 header, numbered across rows (zig-zag)
+pinout J1 "Debug header" layout=header-2x5 {
+  1:VCC   color=red
+  2:SWDIO color=white/blue "twisted pair"
+  3:GND   color=black
+  4:SWCLK color=yellow
+  5:GND   color=black
+  6:SWO   color=#ff8800
+  9:NRST  color=green "active low"
+}
+
+# D-sub 9 — RS-232, male face
+pinout J2 "RS-232 DTE" layout=dsub-9 gender=male {
+  1:DCD color=brown
+  2:RXD color=red
+  3:TXD color=orange
+  4:DTR color=yellow
+  5:GND color=black
+  7:RTS color=blue
+  8:CTS color=violet
+}
+
+# M12 A-coded 5-pin sensor connector
+pinout J3 "Sensor M12" layout=m12-5 {
+  1:24V    color=brown
+  2:SIG_B  color=white
+  3:0V     color=blue
+  4:SIG_A  color=black
+  5:SHIELD color=green/yellow
+}
+
+# Fully custom staggered connector
+pinout J4 "Custom 8-way" layout=custom shape=round {
+  row 1 2 3
+  row _ 4 5 _
+  row 6 7 8
+  1:A color=red
+  2:B color=BK
+  3:C color=WH/BU
+  7:D color=#0a8
+}

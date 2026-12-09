@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 ### Added
 
 - **Connector pinout diagrams** — new `pinout` statement: numbered cavities
@@ -117,6 +119,7 @@ DSL that renders circuits as schematics, embeddable in Markdown.
   - VitePress documentation site with live in-browser diagrams.
   - GitHub Actions: CI, npm trusted publishing on release, and Pages deploy.
 
+[0.4.0]: https://github.com/emdzej/elmo/releases/tag/0.4.0
 [0.3.1]: https://github.com/emdzej/elmo/releases/tag/0.3.1
 [0.3.0]: https://github.com/emdzej/elmo/releases/tag/0.3.0
 [0.2.0]: https://github.com/emdzej/elmo/releases/tag/0.2.0

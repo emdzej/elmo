@@ -1,6 +1,6 @@
 {
   "name": "@emdzej/elmo-remark",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "remark (unified) plugin that renders ```elmo fenced blocks as SVG schematics",
   "type": "module",
   "main": "./dist/index.js",
